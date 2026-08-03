@@ -1,39 +1,45 @@
 Source: pyopenssl
 Section: python
 Maintainer: Debian Python Team <team+python@tracker.debian.org>
-Uploaders: Andrey Rakhmatullin <wrar@debian.org>
-Build-Depends: ca-certificates <!nocheck>,
-               debhelper-compat (= 13),
-               dh-sequence-python3,
-               dh-sequence-sphinxdoc <!nodoc>,
-               openssl <!nocheck>,
-               pybuild-plugin-pyproject,
-               python-cryptography-doc <!nodoc>,
-               python3-all,
-               python3-cffi <!nocheck>,
-               python3-cryptography (<< 47),
-               python3-cryptography (>= 46.0.0),
-               python3-doc <!nodoc>,
-               python3-pretend <!nocheck>,
-               python3-pytest <!nocheck>,
-               python3-pytest-rerunfailures <!nocheck>,
-               python3-setuptools,
-               python3-sphinx <!nodoc>,
-               python3-sphinx-rtd-theme <!nodoc>,
-Standards-Version: 4.7.3
+Uploaders:
+ Andrey Rakhmatullin <wrar@debian.org>,
+Build-Depends:
+ debhelper-compat (= 14),
+ dh-sequence-python3,
+ dh-sequence-sphinxdoc <!nodoc>,
+ ca-certificates <!nocheck>,
+ openssl <!nocheck>,
+ pybuild-plugin-pyproject,
+ python-cryptography-doc <!nodoc>,
+ python3-all,
+ python3-cffi <!nocheck>,
+ python3-cryptography (<< 51),
+ python3-cryptography (>= 49.0.0),
+ python3-doc <!nodoc>,
+ python3-pretend <!nocheck>,
+ python3-pytest <!nocheck>,
+ python3-pytest-rerunfailures <!nocheck>,
+ python3-setuptools,
+ python3-sphinx <!nodoc>,
+ python3-sphinx-rtd-theme <!nodoc>,
+Standards-Version: 4.7.4
 Homepage: https://pyopenssl.org/
 Vcs-Git: https://salsa.debian.org/python-team/packages/pyopenssl.git
 Vcs-Browser: https://salsa.debian.org/python-team/packages/pyopenssl
 Testsuite: autopkgtest-pkg-pybuild
+X-Style: black
 
 Package: python-openssl-doc
 Section: doc
 Architecture: all
 Multi-Arch: foreign
-Depends: ${misc:Depends},
-         ${sphinxdoc:Depends},
-Built-Using: ${sphinxdoc:Built-Using}
-Suggests: python3-openssl,
+Build-Profiles: <!nodoc>
+Built-Using:
+ ${sphinxdoc:Built-Using},
+Depends:
+ ${sphinxdoc:Depends},
+Suggests:
+ python3-openssl,
 Description: Python wrapper around the OpenSSL library (documentation package)
  High-level wrapper around a subset of the OpenSSL library, includes
  .
@@ -50,10 +56,8 @@ Description: Python wrapper around the OpenSSL library (documentation package)
 
 Package: python3-openssl
 Architecture: all
-Depends: python3-typing-extensions | python3-supported-min (>= 3.13),
-         ${misc:Depends},
-         ${python3:Depends},
-Suggests: python-openssl-doc,
+Suggests:
+ python-openssl-doc,
 Description: Python 3 wrapper around the OpenSSL library
  High-level wrapper around a subset of the OpenSSL library, includes
  .
@@ -65,5 +69,3 @@ Description: Python 3 wrapper around the OpenSSL library
  .
  A lot of the object methods do nothing more than calling a
  corresponding function in the OpenSSL library.
- .
- This package contains the Python 3 version of pyopenssl.

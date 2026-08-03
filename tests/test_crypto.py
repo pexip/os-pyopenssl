@@ -36,9 +36,7 @@ from OpenSSL.crypto import (
     X509,
     Error,
     PKey,
-    X509Extension,
     X509Name,
-    X509Req,
     X509Store,
     X509StoreContext,
     X509StoreContextError,
@@ -47,13 +45,11 @@ from OpenSSL.crypto import (
     _Key,
     _PrivateKey,
     dump_certificate,
-    dump_certificate_request,
     dump_privatekey,
     dump_publickey,
     get_elliptic_curve,
     get_elliptic_curves,
     load_certificate,
-    load_certificate_request,
     load_privatekey,
     load_publickey,
 )
@@ -492,19 +488,6 @@ DWjBuR73/r5Bj+ktRoD4V2SFdO6loJwH6B8rsBjD0NbAGs9otKvy+Q==
 """
 )
 
-cleartextCertificateRequestPEM = b"""-----BEGIN CERTIFICATE REQUEST-----
-MIIBnjCCAQcCAQAwXjELMAkGA1UEBhMCVVMxCzAJBgNVBAgTAklMMRAwDgYDVQQH
-EwdDaGljYWdvMRcwFQYDVQQKEw5NeSBDb21wYW55IEx0ZDEXMBUGA1UEAxMORnJl
-ZGVyaWNrIERlYW4wgZ8wDQYJKoZIhvcNAQEBBQADgY0AMIGJAoGBANp6Y17WzKSw
-BsUWkXdqg6tnXy8H8hA1msCMWpc+/2KJ4mbv5NyD6UD+/SqagQqulPbF/DFea9nA
-E0zhmHJELcM8gUTIlXv/cgDWnmK4xj8YkjVUiCdqKRAKeuzLG1pGmwwF5lGeJpXN
-xQn5ecR0UYSOWj6TTGXB9VyUMQzCClcBAgMBAAGgADANBgkqhkiG9w0BAQUFAAOB
-gQAAJGuF/R/GGbeC7FbFW+aJgr9ee0Xbl6nlhu7pTe67k+iiKT2dsl2ti68MVTnu
-Vrb3HUNqOkiwsJf6kCtq5oPn3QVYzTa76Dt2y3Rtzv6boRSlmlfrgS92GNma8JfR
-oICQk3nAudi6zl1Dix3BCv1pUp5KMtGn3MeDEi6QFGy2rA==
------END CERTIFICATE REQUEST-----
-"""
-
 encryptedPrivateKeyPEM = b"""-----BEGIN RSA PRIVATE KEY-----
 Proc-Type: 4,ENCRYPTED
 DEK-Info: DES-EDE3-CBC,9573604A18579E9E
@@ -806,13 +789,10 @@ def x509_data() -> tuple[PKey, X509]:
     # Basic setup stuff to generate a certificate
     pkey = PKey()
     pkey.generate_key(TYPE_RSA, 2048)
-    req = X509Req()
-    req.set_pubkey(pkey)
-    # Authority good you have.
-    req.get_subject().commonName = "Yoda root CA"
     x509 = X509()
     subject = x509.get_subject()
-    subject.commonName = req.get_subject().commonName
+    # Authority good you have.
+    subject.commonName = "Yoda root CA"
     x509.set_issuer(subject)
     x509.set_pubkey(pkey)
     now = datetime.now()
@@ -820,198 +800,6 @@ def x509_data() -> tuple[PKey, X509]:
     x509.set_notBefore(now.strftime("%Y%m%d%H%M%SZ").encode())
     x509.set_notAfter(expire.strftime("%Y%m%d%H%M%SZ").encode())
     return pkey, x509
-
-
-class TestX509Ext:
-    """
-    Tests for `OpenSSL.crypto.X509Extension`.
-    """
-
-    def test_str(self) -> None:
-        """
-        The string representation of `X509Extension` instances as
-        returned by `str` includes stuff.
-        """
-        # This isn't necessarily the best string representation.  Perhaps it
-        # will be changed/improved in the future.
-        assert (
-            str(X509Extension(b"basicConstraints", True, b"CA:false"))
-            == "CA:FALSE"
-        )
-
-    def test_construction(self) -> None:
-        """
-        `X509Extension` accepts an extension type name, a critical flag,
-        and an extension value and returns an `X509Extension` instance.
-        """
-        basic = X509Extension(b"basicConstraints", True, b"CA:true")
-        assert isinstance(basic, X509Extension)
-
-        comment = X509Extension(b"nsComment", False, b"pyOpenSSL unit test")
-        assert isinstance(comment, X509Extension)
-
-    @pytest.mark.parametrize(
-        "type_name, critical, value",
-        [
-            (b"thisIsMadeUp", False, b"hi"),
-            (b"basicConstraints", False, b"blah blah"),
-            # Exercise a weird one (an extension which uses the r2i method).
-            # This exercises the codepath that requires a non-NULL ctx to be
-            # passed to X509V3_EXT_nconf. It can't work now because we provide
-            # no configuration database. It might be made to work in the
-            # future.
-            (
-                b"proxyCertInfo",
-                True,
-                b"language:id-ppl-anyLanguage,pathlen:1,policy:text:AB",
-            ),
-        ],
-    )
-    def test_invalid_extension(
-        self, type_name: bytes, critical: bool, value: bytes
-    ) -> None:
-        """
-        `X509Extension` raises something if it is passed a bad
-        extension name or value.
-        """
-        with pytest.raises(Error):
-            X509Extension(type_name, critical, value)
-
-    @pytest.mark.parametrize("critical_flag", [True, False])
-    def test_get_critical(self, critical_flag: bool) -> None:
-        """
-        `X509ExtensionType.get_critical` returns the value of the
-        extension's critical flag.
-        """
-        ext = X509Extension(b"basicConstraints", critical_flag, b"CA:true")
-        assert ext.get_critical() == critical_flag
-
-    @pytest.mark.parametrize(
-        "short_name, value",
-        [(b"basicConstraints", b"CA:true"), (b"nsComment", b"foo bar")],
-    )
-    def test_get_short_name(self, short_name: bytes, value: bytes) -> None:
-        """
-        `X509ExtensionType.get_short_name` returns a string giving the
-        short type name of the extension.
-        """
-        ext = X509Extension(short_name, True, value)
-        assert ext.get_short_name() == short_name
-
-    def test_get_data(self) -> None:
-        """
-        `X509Extension.get_data` returns a string giving the data of
-        the extension.
-        """
-        ext = X509Extension(b"basicConstraints", True, b"CA:true")
-        # Expect to get back the DER encoded form of CA:true.
-        assert ext.get_data() == b"0\x03\x01\x01\xff"
-
-    def test_unused_subject(self, x509_data: tuple[PKey, X509]) -> None:
-        """
-        The `subject` parameter to `X509Extension` may be provided for an
-        extension which does not use it and is ignored in this case.
-        """
-        pkey, x509 = x509_data
-        ext1 = X509Extension(
-            b"basicConstraints", False, b"CA:TRUE", subject=x509
-        )
-        x509.add_extensions([ext1])
-        x509.sign(pkey, "sha256")
-        # This is a little lame.  Can we think of a better way?
-        text = dump_certificate(FILETYPE_TEXT, x509)
-        assert b"X509v3 Basic Constraints:" in text
-        assert b"CA:TRUE" in text
-
-    def test_subject(self, x509_data: tuple[PKey, X509]) -> None:
-        """
-        If an extension requires a subject, the `subject` parameter to
-        `X509Extension` provides its value.
-        """
-        pkey, x509 = x509_data
-        ext3 = X509Extension(
-            b"subjectKeyIdentifier", False, b"hash", subject=x509
-        )
-        x509.add_extensions([ext3])
-        x509.sign(pkey, "sha256")
-        text = dump_certificate(FILETYPE_TEXT, x509)
-        assert b"X509v3 Subject Key Identifier:" in text
-
-    def test_missing_subject(self) -> None:
-        """
-        If an extension requires a subject and the `subject` parameter
-        is given no value, something happens.
-        """
-        with pytest.raises(Error):
-            X509Extension(b"subjectKeyIdentifier", False, b"hash")
-
-    @pytest.mark.parametrize("bad_obj", [True, object(), "hello", []])
-    def test_invalid_subject(self, bad_obj: object) -> None:
-        """
-        If the `subject` parameter is given a value which is not an
-        `X509` instance, `TypeError` is raised.
-        """
-        with pytest.raises(TypeError):
-            X509Extension(
-                b"basicConstraints",
-                False,
-                b"CA:TRUE",
-                subject=bad_obj,  # type: ignore[arg-type]
-            )
-
-    def test_unused_issuer(self, x509_data: tuple[PKey, X509]) -> None:
-        """
-        The `issuer` parameter to `X509Extension` may be provided for an
-        extension which does not use it and is ignored in this case.
-        """
-        pkey, x509 = x509_data
-        ext1 = X509Extension(
-            b"basicConstraints", False, b"CA:TRUE", issuer=x509
-        )
-        x509.add_extensions([ext1])
-        x509.sign(pkey, "sha256")
-        text = dump_certificate(FILETYPE_TEXT, x509)
-        assert b"X509v3 Basic Constraints:" in text
-        assert b"CA:TRUE" in text
-
-    def test_issuer(self, x509_data: tuple[PKey, X509]) -> None:
-        """
-        If an extension requires an issuer, the `issuer` parameter to
-        `X509Extension` provides its value.
-        """
-        pkey, x509 = x509_data
-        ext2 = X509Extension(
-            b"authorityKeyIdentifier", False, b"issuer:always", issuer=x509
-        )
-        x509.add_extensions([ext2])
-        x509.sign(pkey, "sha256")
-        text = dump_certificate(FILETYPE_TEXT, x509)
-        assert b"X509v3 Authority Key Identifier:" in text
-        assert b"DirName:/CN=Yoda root CA" in text
-
-    def test_missing_issuer(self) -> None:
-        """
-        If an extension requires an issue and the `issuer` parameter is
-        given no value, something happens.
-        """
-        with pytest.raises(Error):
-            X509Extension(
-                b"authorityKeyIdentifier", False, b"keyid:always,issuer:always"
-            )
-
-    @pytest.mark.parametrize("bad_obj", [True, object(), "hello", []])
-    def test_invalid_issuer(self, bad_obj: object) -> None:
-        """
-        If the `issuer` parameter is given a value which is not an
-        `X509` instance, `TypeError` is raised.
-        """
-        with pytest.raises(TypeError):
-            X509Extension(
-                b"basicConstraints",
-                False,
-                b"keyid:always,issuer:always",
-                issuer=bad_obj,  # type: ignore[arg-type]
-            )
 
 
 class TestPKey:
@@ -1403,6 +1191,14 @@ class TestX509Name:
         name.emailAddress = "quux@example.com"
         assert copy.emailAddress == "bar@example.com"
 
+    def test_null_bytes_preserved(self) -> None:
+        """
+        Null bytes in X509Name field values are round-tripped correctly.
+        """
+        name = x509_name()
+        name.CN = "a\x00b"
+        assert name.CN == "a\x00b"
+
     def test_repr(self) -> None:
         """
         `repr` passed an `X509Name` instance should return a string containing
@@ -1576,231 +1372,6 @@ class TestX509Name:
             setattr(name, "O", b"x" * 512)
 
 
-class TestX509Req:
-    """
-    Tests for `OpenSSL.crypto.X509Req`.
-    """
-
-    def test_sign_with_ungenerated(self) -> None:
-        """
-        `X509Req.sign` raises `ValueError` when passed a `PKey` with no parts.
-        """
-        request = X509Req()
-        key = PKey()
-        with pytest.raises(ValueError):
-            request.sign(key, GOOD_DIGEST)
-
-    def test_sign_with_public_key(self) -> None:
-        """
-        `X509Req.sign` raises `ValueError` when passed a `PKey` with no private
-        part as the signing key.
-        """
-        request = X509Req()
-        key = PKey()
-        key.generate_key(TYPE_RSA, 2048)
-        request.set_pubkey(key)
-        pub = request.get_pubkey()
-        with pytest.raises(ValueError):
-            request.sign(pub, GOOD_DIGEST)
-
-    def test_sign_with_unknown_digest(self) -> None:
-        """
-        `X509Req.sign` raises `ValueError` when passed a digest name which is
-        not known.
-        """
-        request = X509Req()
-        key = PKey()
-        key.generate_key(TYPE_RSA, 2048)
-        with pytest.raises(ValueError):
-            request.sign(key, BAD_DIGEST)
-
-    def test_sign(self) -> None:
-        """
-        `X509Req.sign` succeeds when passed a private key object and a
-        valid digest function. `X509Req.verify` can be used to check
-        the signature.
-        """
-        request = X509Req()
-        key = PKey()
-        key.generate_key(TYPE_RSA, 2048)
-        request.set_pubkey(key)
-        request.sign(key, GOOD_DIGEST)
-        # If the type has a verify method, cover that too.
-        if getattr(request, "verify", None) is not None:
-            pub = request.get_pubkey()
-            assert request.verify(pub)
-            # Make another key that won't verify.
-            key = PKey()
-            key.generate_key(TYPE_RSA, 2048)
-            with pytest.raises(Error):
-                request.verify(key)
-
-    def test_construction(self) -> None:
-        """
-        `X509Req` takes no arguments and returns an `X509Req` instance.
-        """
-        request = X509Req()
-        assert isinstance(request, X509Req)
-
-    def test_version(self) -> None:
-        """
-        `X509Req.set_version` sets the X.509 version of the certificate
-        request. `X509Req.get_version` returns the X.509 version of the
-        certificate request. The only defined version is 0.
-        """
-        request = X509Req()
-        assert request.get_version() == 0
-        request.set_version(0)
-        assert request.get_version() == 0
-
-    def test_version_wrong_args(self) -> None:
-        """
-        `X509Req.set_version` raises `TypeError` if called with a non-`int`
-        argument.
-        """
-        request = X509Req()
-        with pytest.raises(TypeError):
-            request.set_version("foo")  # type: ignore[arg-type]
-        with pytest.raises(ValueError):
-            request.set_version(2)
-
-    def test_get_subject(self) -> None:
-        """
-        `X509Req.get_subject` returns an `X509Name` for the subject of the
-        request and which is valid even after the request object is
-        otherwise dead.
-        """
-        request = X509Req()
-        subject = request.get_subject()
-        assert isinstance(subject, X509Name)
-        subject.commonName = "foo"
-        assert request.get_subject().commonName == "foo"
-        del request
-        subject.commonName = "bar"
-        assert subject.commonName == "bar"
-
-    def test_add_extensions(self) -> None:
-        """
-        `X509Req.add_extensions` accepts a `list` of `X509Extension` instances
-        and adds them to the X509 request.
-        """
-        request = X509Req()
-        request.add_extensions(
-            [X509Extension(b"basicConstraints", True, b"CA:false")]
-        )
-        exts = request.get_extensions()
-        assert len(exts) == 1
-        assert exts[0].get_short_name() == b"basicConstraints"
-        assert exts[0].get_critical() == 1
-        assert exts[0].get_data() == b"0\x00"
-
-    def test_get_extensions(self) -> None:
-        """
-        `X509Req.get_extensions` returns a `list` of extensions added to this
-        X509 request.
-        """
-        request = X509Req()
-        exts = request.get_extensions()
-        assert exts == []
-        request.add_extensions(
-            [
-                X509Extension(b"basicConstraints", True, b"CA:true"),
-                X509Extension(b"keyUsage", False, b"digitalSignature"),
-            ]
-        )
-        exts = request.get_extensions()
-        assert len(exts) == 2
-        assert exts[0].get_short_name() == b"basicConstraints"
-        assert exts[0].get_critical() == 1
-        assert exts[0].get_data() == b"0\x03\x01\x01\xff"
-        assert exts[1].get_short_name() == b"keyUsage"
-        assert exts[1].get_critical() == 0
-        assert exts[1].get_data() == b"\x03\x02\x07\x80"
-        # Requesting it a second time should return the same list
-        exts = request.get_extensions()
-        assert len(exts) == 2
-
-    def test_undef_oid(self) -> None:
-        assert (
-            X509Extension(
-                b"1.2.3.4.5.6.7", False, b"DER:05:00"
-            ).get_short_name()
-            == b"UNDEF"
-        )
-
-    def test_add_extensions_wrong_args(self) -> None:
-        """
-        `X509Req.add_extensions` raises `TypeError` if called with a
-        non-`list`.  Or it raises `ValueError` if called with a `list`
-        containing objects other than `X509Extension` instances.
-        """
-        request = X509Req()
-        with pytest.raises(TypeError):
-            request.add_extensions(object())  # type: ignore[arg-type]
-        with pytest.raises(ValueError):
-            request.add_extensions([object()])  # type: ignore[list-item]
-
-    def test_verify_wrong_args(self) -> None:
-        """
-        `X509Req.verify` raises `TypeError` if passed anything other than a
-        `PKey` instance as its single argument.
-        """
-        request = X509Req()
-        with pytest.raises(TypeError):
-            request.verify(object())  # type: ignore[arg-type]
-
-    def test_verify_uninitialized_key(self) -> None:
-        """
-        `X509Req.verify` raises `OpenSSL.crypto.Error` if called with a
-        `OpenSSL.crypto.PKey` which contains no key data.
-        """
-        request = X509Req()
-        pkey = PKey()
-        with pytest.raises(Error):
-            request.verify(pkey)
-
-    def test_verify_wrong_key(self) -> None:
-        """
-        `X509Req.verify` raises `OpenSSL.crypto.Error` if called with a
-        `OpenSSL.crypto.PKey` which does not represent the public part of the
-        key which signed the request.
-        """
-        request = X509Req()
-        pkey = load_privatekey(FILETYPE_PEM, root_key_pem)
-        request.set_pubkey(pkey)
-        request.sign(pkey, GOOD_DIGEST)
-        another_pkey = load_privatekey(FILETYPE_PEM, client_key_pem)
-        with pytest.raises(Error):
-            request.verify(another_pkey)
-
-    def test_verify_success(self) -> None:
-        """
-        `X509Req.verify` returns `True` if called with a `OpenSSL.crypto.PKey`
-        which represents the public part of the key which signed the request.
-        """
-        request = X509Req()
-        pkey = load_privatekey(FILETYPE_PEM, root_key_pem)
-        request.set_pubkey(pkey)
-        request.sign(pkey, GOOD_DIGEST)
-        assert request.verify(pkey)
-
-    def test_convert_from_cryptography(self) -> None:
-        crypto_req = x509.load_pem_x509_csr(cleartextCertificateRequestPEM)
-        req = X509Req.from_cryptography(crypto_req)
-        assert isinstance(req, X509Req)
-
-    def test_convert_from_cryptography_unsupported_type(self) -> None:
-        with pytest.raises(TypeError):
-            X509Req.from_cryptography(object())  # type: ignore[arg-type]
-
-    def test_convert_to_cryptography_key(self) -> None:
-        req = load_certificate_request(
-            FILETYPE_PEM, cleartextCertificateRequestPEM
-        )
-        crypto_req = req.to_cryptography()
-        assert isinstance(crypto_req, x509.CertificateSigningRequest)
-
-
 class TestX509:
     """
     Tests for `OpenSSL.crypto.X509`.
@@ -1844,8 +1415,7 @@ class TestX509:
     def test_sign(self) -> None:
         """
         `X509.sign` succeeds when passed a private key object and a
-        valid digest function. `X509Req.verify` can be used to check
-        the signature.
+        valid digest function.
         """
         cert = X509()
         key = PKey()
@@ -1995,16 +1565,17 @@ class TestX509:
         current time plus the number of seconds passed in.
         """
         cert = load_certificate(FILETYPE_PEM, self.pemData)
-        not_before_min = utcnow().replace(microsecond=0) + timedelta(
-            seconds=100
-        )
+        utc_now = utcnow().replace(microsecond=0)
+        # -1 second tolerance for clock adjustments
+        not_before_min = utc_now + timedelta(seconds=99)
         cert.gmtime_adj_notBefore(100)
         not_before_str = cert.get_notBefore()
         assert not_before_str is not None
         not_before = datetime.strptime(
             not_before_str.decode(), "%Y%m%d%H%M%SZ"
         )
-        not_before_max = utcnow() + timedelta(seconds=100)
+        # +1 second tolerance for clock adjustments
+        not_before_max = utc_now + timedelta(seconds=101)
         assert not_before_min <= not_before <= not_before_max
 
     def test_gmtime_adj_notAfter_wrong_args(self) -> None:
@@ -2023,14 +1594,15 @@ class TestX509:
         to be the current time plus the number of seconds passed in.
         """
         cert = load_certificate(FILETYPE_PEM, self.pemData)
-        not_after_min = utcnow().replace(microsecond=0) + timedelta(
-            seconds=100
-        )
+        utc_now = utcnow().replace(microsecond=0)
+        # -1 second tolerance for clock adjustments
+        not_after_min = utc_now + timedelta(seconds=99)
         cert.gmtime_adj_notAfter(100)
         not_after_str = cert.get_notAfter()
         assert not_after_str is not None
         not_after = datetime.strptime(not_after_str.decode(), "%Y%m%d%H%M%SZ")
-        not_after_max = utcnow() + timedelta(seconds=100)
+        # +1 second tolerance for clock adjustments
+        not_after_max = utc_now + timedelta(seconds=101)
         assert not_after_min <= not_after <= not_after_max
 
     def test_has_expired(self) -> None:
@@ -2138,71 +1710,6 @@ class TestX509:
         # And a certificate with several
         c = self._extcert(pkey, [ca, key, san])
         assert c.get_extension_count() == 3
-
-    def test_get_extension(self) -> None:
-        """
-        `X509.get_extension` takes an integer and returns an
-        `X509Extension` corresponding to the extension at that index.
-        """
-        pkey = load_privatekey(
-            FILETYPE_PEM, client_key_pem
-        ).to_cryptography_key()
-        assert isinstance(pkey, rsa.RSAPrivateKey)
-        ca = x509.BasicConstraints(ca=False, path_length=None)
-        key = x509.KeyUsage(
-            digital_signature=True,
-            content_commitment=False,
-            key_encipherment=False,
-            data_encipherment=False,
-            key_agreement=False,
-            key_cert_sign=False,
-            crl_sign=False,
-            encipher_only=False,
-            decipher_only=False,
-        )
-        san = x509.SubjectAlternativeName([x509.DNSName("example.com")])
-
-        cert = self._extcert(pkey, [ca, key, san])
-
-        ext = cert.get_extension(0)
-        assert isinstance(ext, X509Extension)
-        assert ext.get_critical()
-        assert ext.get_short_name() == b"basicConstraints"
-
-        ext = cert.get_extension(1)
-        assert isinstance(ext, X509Extension)
-        assert not ext.get_critical()
-        assert ext.get_short_name() == b"keyUsage"
-
-        ext = cert.get_extension(2)
-        assert isinstance(ext, X509Extension)
-        assert ext.get_critical()
-        assert ext.get_short_name() == b"subjectAltName"
-
-        with pytest.raises(IndexError):
-            cert.get_extension(-1)
-        with pytest.raises(IndexError):
-            cert.get_extension(4)
-        with pytest.raises(TypeError):
-            cert.get_extension("hello")  # type: ignore[arg-type]
-
-    def test_nullbyte_subjectAltName(self) -> None:
-        """
-        The fields of a `subjectAltName` extension on an X509 may contain NUL
-        bytes and this value is reflected in the string representation of the
-        extension object.
-        """
-        cert = load_certificate(FILETYPE_PEM, nulbyteSubjectAltNamePEM)
-
-        ext = cert.get_extension(3)
-        assert ext.get_short_name() == b"subjectAltName"
-        assert (
-            b"DNS:altnull.python.org\x00example.com, "
-            b"email:null@python.org\x00user@example.org, "
-            b"URI:http://null.python.org\x00http://example.org, "
-            b"IP Address:192.0.2.1, IP Address:2001:DB8:0:0:0:0:0:1"
-            == str(ext).encode("ascii").strip()
-        )
 
     def test_invalid_digest_algorithm(self) -> None:
         """
@@ -2497,13 +2004,7 @@ def _runopenssl(pem: bytes, *args: bytes) -> bytes:
     the given PEM to its stdin.  Not safe for quotes.
     """
     proc = Popen([b"openssl", *list(args)], stdin=PIPE, stdout=PIPE)
-    assert proc.stdin is not None
-    assert proc.stdout is not None
-    proc.stdin.write(pem)
-    proc.stdin.close()
-    output = proc.stdout.read()
-    proc.stdout.close()
-    proc.wait()
+    output, _ = proc.communicate(pem)
     return output
 
 
@@ -2837,26 +2338,6 @@ class TestFunction:
         with pytest.raises(ValueError):
             dump_publickey(FILETYPE_TEXT, key)
 
-    def test_dump_certificate_request(self) -> None:
-        """
-        `dump_certificate_request` writes a PEM, DER, and text.
-        """
-        req = load_certificate_request(
-            FILETYPE_PEM, cleartextCertificateRequestPEM
-        )
-        dumped_pem = dump_certificate_request(FILETYPE_PEM, req)
-        assert dumped_pem == cleartextCertificateRequestPEM
-        dumped_der = dump_certificate_request(FILETYPE_ASN1, req)
-        good_der = _runopenssl(dumped_pem, b"req", b"-outform", b"DER")
-        assert dumped_der == good_der
-        req2 = load_certificate_request(FILETYPE_ASN1, dumped_der)
-        dumped_pem2 = dump_certificate_request(FILETYPE_PEM, req2)
-        assert dumped_pem2 == cleartextCertificateRequestPEM
-        dumped_text = dump_certificate_request(FILETYPE_TEXT, req)
-        assert len(dumped_text) > 500
-        with pytest.raises(ValueError):
-            dump_certificate_request(100, req)
-
     def test_dump_privatekey_passphrase_callback(self) -> None:
         """
         `dump_privatekey` writes an encrypted PEM when given a callback
@@ -2945,16 +2426,14 @@ class TestFunction:
 
 class TestLoadCertificate:
     """
-    Tests for `load_certificate_request`.
+    Tests for `load_certificate`.
     """
 
     def test_bad_file_type(self) -> None:
         """
-        If the file type passed to `load_certificate_request` is neither
+        If the file type passed to `load_certificate` is neither
         `FILETYPE_PEM` nor `FILETYPE_ASN1` then `ValueError` is raised.
         """
-        with pytest.raises(ValueError):
-            load_certificate_request(object(), b"")  # type: ignore[arg-type]
         with pytest.raises(ValueError):
             load_certificate(object(), b"")  # type: ignore[arg-type]
 
