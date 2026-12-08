@@ -4,7 +4,7 @@ diff --git a/src/OpenSSL/SSL.py b/src/OpenSSL/SSL.py
 index e71b044..b265a9d 100644
 --- a/src/OpenSSL/SSL.py
 +++ b/src/OpenSSL/SSL.py
-@@ -1438,9 +1438,11 @@ class Context(object):
+@@ -1470,9 +1470,11 @@ class Context(object):
              _raise_current_error()
          bio = _ffi.gc(bio, _lib.BIO_free)
  
@@ -19,7 +19,7 @@ index e71b044..b265a9d 100644
          _openssl_assert(res == 1)
  
      @_require_not_used
-@@ -1467,7 +1469,7 @@
+@@ -1499,7 +1499,7 @@
                  DeprecationWarning,
                  stacklevel=2,
              )
@@ -28,7 +28,7 @@ index e71b044..b265a9d 100644
          else:
              name = curve.name
              if name == "secp192r1":
-@@ -1477,11 +1479,7 @@
+@@ -1509,11 +1509,7 @@
              nid = _lib.OBJ_txt2nid(name.encode())
              if nid == _lib.NID_undef:
                  _raise_current_error()
@@ -45,7 +45,7 @@ diff --git a/src/OpenSSL/_util.py b/src/OpenSSL/_util.py
 index 53c0b9e..a2c81f1 100644
 --- a/src/OpenSSL/_util.py
 +++ b/src/OpenSSL/_util.py
-@@ -54,7 +54,7 @@
+@@ -51,7 +51,7 @@
          errors.append(
              (
                  text(lib.ERR_lib_error_string(error)),
@@ -56,7 +56,7 @@ index 53c0b9e..a2c81f1 100644
          )
 --- a/src/OpenSSL/crypto.py
 +++ b/src/OpenSSL/crypto.py
-@@ -364,35 +364,19 @@
+@@ -358,35 +358,19 @@
              if bits <= 0:
                  raise ValueError("Invalid number of bits")
  
@@ -98,9 +98,9 @@ index 53c0b9e..a2c81f1 100644
 +        self._pkey, tmp_pkey._pkey = tmp_pkey._pkey, None
 +        self._initialized = tmp_pkey._initialized
  
-     def check(self) -> bool:
-         """
-@@ -413,9 +397,11 @@
+     @deprecated(
+         "PKey.check is deprecated. You should use the APIs in "
+@@ -411,9 +395,11 @@
          if _lib.EVP_PKEY_type(self.type()) != _lib.EVP_PKEY_RSA:
              raise TypeError("Only RSA keys can currently be checked.")
  
@@ -115,7 +115,7 @@ index 53c0b9e..a2c81f1 100644
          if result == 1:
              return True
          _raise_current_error()
-@@ -529,16 +515,6 @@
+@@ -527,16 +515,6 @@
      def __repr__(self) -> str:
          return f"<Curve {self.name!r}>"
  
@@ -132,7 +132,7 @@ index 53c0b9e..a2c81f1 100644
  
  @deprecated(
      "get_elliptic_curves is deprecated. You should use the APIs in "
-@@ -2189,11 +2165,18 @@
+@@ -1767,11 +1767,18 @@
      elif type == FILETYPE_ASN1:
          result_code = _lib.i2d_PrivateKey_bio(bio, pkey._pkey)
      elif type == FILETYPE_TEXT:
@@ -156,7 +156,7 @@ index 53c0b9e..a2c81f1 100644
              "type argument must be FILETYPE_PEM, FILETYPE_ASN1, or "
 --- a/tests/test_crypto.py
 +++ b/tests/test_crypto.py
-@@ -1268,10 +1268,10 @@
+@@ -1031,10 +1031,10 @@
          `PKey.generate_key` generates a DSA key when passed `TYPE_DSA` as a
          type and a reasonable number of bits.
          """
@@ -171,7 +171,7 @@ index 53c0b9e..a2c81f1 100644
          key = PKey()
          key.generate_key(TYPE_DSA, bits)
          assert key.type() == TYPE_DSA
-@@ -1285,7 +1285,7 @@
+@@ -1048,7 +1048,7 @@
          generate new keys.
          """
          key = PKey()
@@ -180,7 +180,7 @@ index 53c0b9e..a2c81f1 100644
              key.generate_key(type, bits)
              assert key.type() == type
              assert key.bits() == bits
-@@ -2699,7 +2699,7 @@
+@@ -2178,7 +2178,7 @@
          not RSA.
          """
          key = PKey()
@@ -189,7 +189,7 @@ index 53c0b9e..a2c81f1 100644
          with pytest.raises(TypeError):
              dump_privatekey(FILETYPE_TEXT, key)
  
-@@ -3537,6 +3537,7 @@
+@@ -2994,6 +2994,7 @@
          curve = next(iter(curves))
          assert f"<Curve {curve.name!r}>" == repr(curve)
  

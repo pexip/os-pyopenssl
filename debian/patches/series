@@ -2,6 +2,6 @@
 0003-Fix-running-tests-on-32-bit-time_t-platforms.patch
 0003-Use-local-intersphinx-files.patch
 0004-test_ssl-Skip-test_client_receives_servers_data.patch
-pfs_methods.patch
-seclevel.patch
-openssl3.patch
+pexip-0001-pfs-methods.patch
+pexip-0002-security-level.patch
+pexip-0003-openssl3.patch

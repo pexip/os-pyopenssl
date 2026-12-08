@@ -4,7 +4,7 @@ diff --git a/src/OpenSSL/SSL.py b/src/OpenSSL/SSL.py
 index e71b044..7e7d11f 100644
 --- a/src/OpenSSL/SSL.py
 +++ b/src/OpenSSL/SSL.py
-@@ -947,6 +947,25 @@ def set_max_proto_version(self, version: int) -> None:
+@@ -978,6 +978,25 @@ def set_max_proto_version(self, version: int) -> None:
              _lib.SSL_CTX_set_max_proto_version(self._context, version) == 1
          )
  
